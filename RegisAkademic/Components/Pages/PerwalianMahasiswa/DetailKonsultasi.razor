@@ -1,0 +1,94 @@
+﻿@page "/mhs/konsultasi/{Id:int}"
+@inject PerwalianApiService Api
+@inject UserSessionService Session
+@inject LocalStorageService Storage
+@inject ConnectivityService Connectivity
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">Detail</div>
+        <h1>Detail Konsultasi</h1>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(msg))
+{
+    <div class="notice @(isErr ? "notice-error" : "notice-info")">@msg</div>
+}
+
+@if (item != null)
+{
+    <section class="card">
+        <h3>@item.Topik <span class="badge">@item.StatusKonsultasi</span></h3>
+        <p><strong>Dosen:</strong> @item.NamaDosen | <strong>Jadwal:</strong> @item.Tanggal.ToString("dd MMM yyyy") (@item.JamMulai - @item.JamSelesai)</p>
+        <p><strong>Metode:</strong> @item.Metode (@item.Lokasi)</p>
+        <p><strong>Deskripsi:</strong> @item.Deskripsi</p>
+
+        @if (!string.IsNullOrEmpty(item.AlasanPenolakan))
+        {
+            <div class="notice notice-error"><strong>Alasan Penolakan:</strong> @item.AlasanPenolakan</div>
+        }
+        @if (!string.IsNullOrEmpty(item.CatatanDosen))
+        {
+            <div class="notice notice-info"><strong>Catatan Dosen:</strong> @item.CatatanDosen</div>
+        }
+        @if (item.WaktuCheckIn.HasValue)
+        {
+            <div class="notice notice-info">
+                <strong>Check-In:</strong> @item.WaktuCheckIn.Value.ToString("dd/MM HH:mm") (Lat: @item.LatitudeCheckIn, Lng: @item.LongitudeCheckIn)
+            </div>
+        }
+
+        <div style="display:flex; gap:8px; margin-top:12px;">
+            @if (item.StatusKonsultasi == "Disetujui" && item.Metode == "TatapMuka" && !item.WaktuCheckIn.HasValue)
+            {
+                <a class="btn btn-primary" href="/mhs/check-in/@item.KonsultasiId">Ambil Lokasi & Check-In</a>
+            }
+            @if (item.StatusKonsultasi is "Diajukan" or "Disetujui")
+            {
+                @if (!confirmCancel)
+                {
+                    <button class="btn btn-secondary" @onclick="() => confirmCancel = true">Batalkan</button>
+                }
+                else
+                {
+                    <button class="btn btn-primary" disabled="@submitting" @onclick="BatalkanAsync">Konfirmasi Batal</button>
+                    <button class="btn btn-secondary" @onclick="() => confirmCancel = false">Tutup</button>
+                }
+            }
+            <a class="btn btn-secondary" href="/mhs/konsultasi">Kembali</a>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private KonsultasiDto? item;
+    private bool confirmCancel;
+    private bool submitting;
+    private string? msg;
+    private bool isErr;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (Connectivity.IsConnected)
+        {
+            var res = await Api.GetKonsultasiByIdAsync(Id);
+            if (res.Success) { item = res.Data; return; }
+        }
+        item = (await Storage.GetCachedKonsultasiAsync(Session.ActiveMahasiswaId))?.FirstOrDefault(x => x.KonsultasiId == Id);
+    }
+
+    private async Task BatalkanAsync()
+    {
+        submitting = true;
+        var res = await Api.BatalkanAsync(Id);
+        isErr = !res.Success;
+        msg = res.Success ? "Konsultasi dibatalkan." : res.ErrorMessage;
+        confirmCancel = false;
+        if (res.Success) await LoadAsync();
+        submitting = false;
+    }
+}

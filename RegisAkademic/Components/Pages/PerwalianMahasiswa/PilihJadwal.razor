@@ -1,0 +1,183 @@
+﻿@page "/mhs/pilih-jadwal"
+@using System.Globalization
+@inject PerwalianApiService Api
+@inject UserSessionService Session
+@inject LocalStorageService Storage
+@inject ConnectivityService Connectivity
+@inject NavigationManager Nav
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">Konsultasi Perwalian</div>
+        <h1>Jadwal Bimbingan</h1>
+        @if (!string.IsNullOrWhiteSpace(namaDosenWali))
+        {
+            <p style="margin: 0.25rem 0 0; color: #555;">Dosen Wali: <strong>@namaDosenWali</strong></p>
+        }
+    </div>
+</div>
+
+@if (isFromCache)
+{
+    <div class="notice notice-info">Menampilkan cache jadwal terakhir (mungkin bukan data terbaru).</div>
+}
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="notice notice-error">
+        @error
+        <button class="btn btn-secondary btn-sm" @onclick="LoadAsync">Coba Lagi</button>
+    </div>
+}
+
+<div class="card filter-bar" style="margin-bottom: 1.25rem;">
+    <div class="filter-group">
+        <label>Status Slot</label>
+        <select class="form-select" @bind="filterStatus">
+            <option value="Semua">Semua Status</option>
+            <option value="Tersedia">Tersedia Saja</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label>Metode</label>
+        <select class="form-select" @bind="filterMetode">
+            <option value="Semua">Semua Metode</option>
+            <option value="TatapMuka">Tatap Muka</option>
+            <option value="Online">Online</option>
+        </select>
+    </div>
+    <div style="display: flex; align-items: flex-end;">
+        <button class="btn btn-secondary btn-sm" @onclick="LoadAsync">↻ Muat Ulang</button>
+    </div>
+</div>
+
+@if (loading)
+{
+    <div class="card loading-state">Memuat jadwal bimbingan...</div>
+}
+else if (FilteredItems.Count == 0)
+{
+    <div class="notice notice-info">Belum ada jadwal yang sesuai filter dari dosen wali Anda.</div>
+}
+else
+{
+    @foreach (var hariGroup in FilteredItems.GroupBy(j => j.Tanggal).OrderBy(g => g.Key))
+    {
+        <div style="margin-bottom: 1.75rem;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; padding-bottom: 0.45rem; border-bottom: 1px solid #e5e2dc;">
+                <h2 style="margin: 0; font-size: 1.1rem;">
+                    @hariGroup.Key.ToDateTime(TimeOnly.MinValue).ToString("dddd, dd MMM yyyy", new CultureInfo("id-ID"))
+                </h2>
+                <span class="badge">@hariGroup.Count() slot</span>
+            </div>
+
+            <div class="detail-grid">
+                @foreach (var j in hariGroup.OrderBy(x => x.JamMulai))
+                {
+                    var isTersedia = string.Equals(j.StatusJadwal, "Tersedia", StringComparison.OrdinalIgnoreCase);
+
+                    <section class="card" style="display: flex; flex-direction: column; gap: 0.65rem; opacity: @(isTersedia ? "1" : "0.78");">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span class="eyebrow" style="margin: 0;">@j.Metode</span>
+                            <span class="badge @(isTersedia ? "badge-tersedia" : "badge-penuh")">
+                                @(isTersedia ? "Tersedia" : "Slot Penuh")
+                            </span>
+                        </div>
+
+                        <h3 style="margin: 0; font-size: 1.15rem;">@j.JamMulai - @j.JamSelesai</h3>
+                        <p style="margin: 0; color: #555; font-size: 0.92rem;">
+                            <strong>Lokasi:</strong> @j.Lokasi
+                        </p>
+
+                        @if (isTersedia)
+                        {
+                            <button class="btn btn-primary btn-sm" style="margin-top: 0.35rem;"
+                                    @onclick='() => Nav.NavigateTo($"/mhs/ajukan/{j.JadwalKonsultasiId}")'>
+                                Ajukan Konsultasi
+                            </button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-secondary btn-sm" style="margin-top: 0.35rem;" disabled>
+                                Slot Sudah Penuh
+                            </button>
+                        }
+                    </section>
+                }
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private List<JadwalKonsultasiDto> items = new();
+    private bool loading = true;
+    private bool isFromCache;
+    private string? error;
+    private string? namaDosenWali;
+    private int targetDosenId;
+
+    private string filterStatus = "Semua";
+    private string filterMetode = "Semua";
+
+    private List<JadwalKonsultasiDto> FilteredItems => items
+        .Where(j => filterStatus == "Semua" || string.Equals(j.StatusJadwal, "Tersedia", StringComparison.OrdinalIgnoreCase))
+        .Where(j => filterMetode == "Semua" || string.Equals(j.Metode, filterMetode, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        isFromCache = false;
+
+        if (Connectivity.IsConnected)
+        {
+            var mhsRes = await Api.GetMahasiswaAsync();
+            if (mhsRes.Success && mhsRes.Data != null)
+            {
+                var me = mhsRes.Data.FirstOrDefault(m => m.MahasiswaId == Session.ActiveMahasiswaId);
+                if (me != null)
+                {
+                    targetDosenId = me.DosenId;
+                    namaDosenWali = me.NamaDosenWali;
+                }
+            }
+
+            if (targetDosenId > 0)
+            {
+                var res = await Api.GetJadwalByDosenAsync(targetDosenId);
+                if (res.Success && res.Data != null)
+                {
+                    items = res.Data;
+                    await Storage.SaveCachedJadwalAsync(targetDosenId, items);
+                    Session.UpdateLastSync();
+                    loading = false;
+                    return;
+                }
+                error = res.ErrorMessage;
+            }
+            else
+            {
+                error = "Dosen wali untuk akun mahasiswa ini belum ditentukan.";
+            }
+        }
+
+        if (targetDosenId > 0)
+        {
+            var cached = await Storage.GetCachedJadwalAsync(targetDosenId);
+            if (cached != null)
+            {
+                items = cached;
+                isFromCache = true;
+            }
+            else if (string.IsNullOrEmpty(error))
+            {
+                error = "Data offline belum tersedia.";
+            }
+        }
+
+        loading = false;
+    }
+}

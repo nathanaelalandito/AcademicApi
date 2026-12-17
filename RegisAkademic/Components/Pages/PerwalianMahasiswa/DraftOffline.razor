@@ -1,0 +1,39 @@
+﻿@page "/mhs/draft"
+@inject UserSessionService Session
+@inject LocalStorageService Storage
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">Penyimpanan Lokal</div>
+        <h1>Draft Konsultasi Offline</h1>
+    </div>
+</div>
+
+<section class="card">
+    @if (drafts.Count == 0)
+    {
+        <p>Belum ada draft tersimpan.</p>
+    }
+    else
+    {
+        @foreach (var d in drafts)
+        {
+            <div style="padding:10px 0; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center;">
+                <div>
+                    <strong>@(string.IsNullOrWhiteSpace(d.Topik) ? "(Tanpa Topik)" : d.Topik)</strong><br />
+                    <small>Jadwal ID: @(d.JadwalKonsultasiId?.ToString() ?? "-") • @d.UpdatedAt.ToString("dd/MM HH:mm")</small>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <a class="btn btn-primary btn-sm" href="/mhs/ajukan/draft/@d.LocalId">Buka</a>
+                    <button class="btn btn-secondary btn-sm" @onclick="() => HapusAsync(d.LocalId)">Hapus</button>
+                </div>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private List<DraftKonsultasi> drafts = new();
+    protected override async Task OnInitializedAsync() => drafts = await Storage.GetDraftsAsync(Session.ActiveMahasiswaId);
+    private async Task HapusAsync(int id) { await Storage.DeleteDraftAsync(id); drafts = await Storage.GetDraftsAsync(Session.ActiveMahasiswaId); }
+}

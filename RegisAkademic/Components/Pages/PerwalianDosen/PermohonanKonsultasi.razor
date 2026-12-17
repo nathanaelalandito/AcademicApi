@@ -1,0 +1,113 @@
+﻿@page "/dosen-wali/permohonan"
+@inject PerwalianApiService Api
+@inject UserSessionService Session
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">Mahasiswa Bimbingan</div>
+        <h1>Daftar Permohonan Konsultasi</h1>
+    </div>
+</div>
+
+<div class="card filter-bar" style="margin-bottom: 1.25rem;">
+    <div class="filter-group" style="flex: 2;">
+        <label>Cari Permohonan</label>
+        <input class="form-control" placeholder="Cari nama mahasiswa, NIM, atau topik..."
+               @bind="searchText" @bind:event="oninput" />
+    </div>
+    <div class="filter-group">
+        <label>Filter Status</label>
+        <select class="form-select" @bind="filterStatus">
+            <option value="Semua">Semua Status</option>
+            <option value="Diajukan">Diajukan</option>
+            <option value="Disetujui">Disetujui</option>
+            <option value="Selesai">Selesai</option>
+            <option value="Ditolak">Ditolak</option>
+            <option value="Dibatalkan">Dibatalkan</option>
+        </select>
+    </div>
+    <div style="display: flex; align-items: flex-end;">
+        <button class="btn btn-secondary btn-sm" @onclick="LoadAsync">↻ Muat Ulang</button>
+    </div>
+</div>
+
+<section class="card">
+    @if (loading)
+    {
+        <div class="loading-state">Memuat permohonan...</div>
+    }
+    else if (FilteredItems.Count == 0)
+    {
+        <div class="empty-state">
+            <strong>Tidak ada permohonan</strong>
+            <p>Belum ada data yang sesuai dengan filter saat ini.</p>
+        </div>
+    }
+    else
+    {
+        <div class="dashboard-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Mahasiswa</th>
+                        <th>Topik</th>
+                        <th>Jadwal</th>
+                        <th>Status</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var k in FilteredItems)
+                    {
+                        <tr>
+                            <td>
+                                <strong>@k.NamaMahasiswa</strong>
+                                <div style="font-size: 0.82rem; color: #666;">@k.NimMahasiswa</div>
+                            </td>
+                            <td>@k.Topik</td>
+                            <td>@k.Tanggal.ToString("dd MMM yyyy") • @k.JamMulai</td>
+                            <td><span class="badge @GetBadgeClass(k.StatusKonsultasi)">@k.StatusKonsultasi</span></td>
+                            <td><a class="btn btn-primary btn-sm" href="/dosen-wali/permohonan/@k.KonsultasiId">Detail</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private List<KonsultasiDto> items = new();
+    private bool loading = true;
+    private string searchText = string.Empty;
+    private string filterStatus = "Semua";
+
+    private List<KonsultasiDto> FilteredItems => items
+        .Where(k => filterStatus == "Semua" || string.Equals(k.StatusKonsultasi, filterStatus, StringComparison.OrdinalIgnoreCase))
+        .Where(k => string.IsNullOrWhiteSpace(searchText) ||
+            (k.NamaMahasiswa?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (k.NimMahasiswa?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (k.Topik?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false))
+        .OrderByDescending(k => k.Tanggal)
+        .ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        var res = await Api.GetKonsultasiByDosenAsync(Session.ActiveDosenId);
+        if (res.Success) items = res.Data ?? new();
+        loading = false;
+    }
+
+    private static string GetBadgeClass(string status) => status switch
+    {
+        "Diajukan" => "badge-diajukan",
+        "Disetujui" => "badge-disetujui",
+        "Selesai" => "badge-selesai",
+        "Ditolak" => "badge-ditolak",
+        "Dibatalkan" => "badge-dibatalkan",
+        _ => string.Empty
+    };
+}

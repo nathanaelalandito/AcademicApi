@@ -1,0 +1,80 @@
+﻿@page "/mhs/sinkronisasi"
+@using System.Text.Json
+@inject LocalStorageService Storage
+@inject ConnectivityService Connectivity
+@inject PerwalianApiService Api
+@inject UserSessionService Session
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">Antrean Lokal</div>
+        <h1>Sinkronisasi Data</h1>
+    </div>
+    <button class="btn btn-primary" disabled="@(syncing || !Connectivity.IsConnected)" @onclick="SyncAsync">
+        @(syncing ? "Menyinkronkan..." : "Sinkronkan Sekarang")
+    </button>
+</div>
+
+@if (!string.IsNullOrEmpty(info))
+{
+    <div class="notice notice-info">@info</div>
+}
+
+<section class="card">
+    @if (queue.Count == 0)
+    {
+        <p>Antrean sinkronisasi kosong.</p>
+    }
+    else
+    {
+        <div class="dashboard-table-wrap">
+            <table>
+                <thead><tr><th>Tipe</th><th>Entity ID</th><th>Waktu</th><th>Status</th><th>Retry</th><th>Error</th></tr></thead>
+                <tbody>
+                    @foreach (var q in queue)
+                    {
+                        <tr>
+                            <td>@q.EntityType</td>
+                            <td>@q.EntityId</td>
+                            <td>@q.CreatedAt.ToString("dd/MM HH:mm")</td>
+                            <td><span class="badge">@q.SyncStatus</span></td>
+                            <td>@q.RetryCount</td>
+                            <td>@q.LastError</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private List<SyncQueueItem> queue = new();
+    private bool syncing;
+    private string? info;
+
+    protected override async Task OnInitializedAsync() => queue = await Storage.GetSyncQueueAsync();
+
+    private async Task SyncAsync()
+    {
+        syncing = true; int ok = 0;
+        foreach (var q in queue.Where(x => x.SyncStatus != "Synced").ToList())
+        {
+            if (q.EntityType == "CheckIn")
+            {
+                var req = JsonSerializer.Deserialize<CheckInRequest>(q.PayloadJson);
+                if (req != null)
+                {
+                    var res = await Api.CheckInAsync(q.EntityId, req);
+                    if (res.Success) { q.SyncStatus = "Synced"; q.LastError = null; ok++; }
+                    else { q.SyncStatus = "Failed"; q.RetryCount++; q.LastError = res.ErrorMessage; }
+                    await Storage.UpdateSyncQueueItemAsync(q);
+                }
+            }
+        }
+        Session.UpdateLastSync();
+        queue = await Storage.GetSyncQueueAsync();
+        info = $"Sinkronisasi selesai: {ok} item terkirim.";
+        syncing = false;
+    }
+}

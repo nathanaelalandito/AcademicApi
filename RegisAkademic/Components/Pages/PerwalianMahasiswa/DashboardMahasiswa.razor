@@ -1,0 +1,232 @@
+﻿@page "/mhs/dashboard"
+@inject PerwalianApiService Api
+@inject UserSessionService Session
+@inject LocalStorageService Storage
+@inject ConnectivityService Connectivity
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">Beranda Mahasiswa</div>
+        <h1>Halo, @Session.ActiveUserName</h1>
+        @if (!string.IsNullOrWhiteSpace(namaDosenWali))
+        {
+            <p style="margin: 0.25rem 0 0; color: #555;">Dosen Wali: <strong>@namaDosenWali</strong></p>
+        }
+    </div>
+    <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+        <a class="btn btn-primary" href="/mhs/pilih-jadwal">Jadwal Bimbingan</a>
+        <a class="btn btn-secondary" href="/mhs/draft">Draf Tersimpan</a>
+    </div>
+</div>
+
+@if (isFromCache)
+{
+    <div class="notice notice-info" style="margin-bottom: 1rem;">Mode Offline: menampilkan data cache terakhir yang tersimpan di perangkat.</div>
+}
+
+@if (loading)
+{
+    <div class="card loading-state">Memuat ringkasan beranda...</div>
+}
+else
+{
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+        <div class="card">
+            <div class="eyebrow">Slot Tersedia</div>
+            <div style="font-size: 2rem; font-weight: 700; color: var(--primary); margin: 0.2rem 0;">@jadwalList.Count(j => j.StatusJadwal == "Tersedia")</div>
+            <small style="color: #60676c;">Dari dosen wali Anda</small>
+        </div>
+        <div class="card">
+            <div class="eyebrow">Sedang Diproses</div>
+            <div style="font-size: 2rem; font-weight: 700; color: #92400e; margin: 0.2rem 0;">@konsultasiList.Count(k => k.StatusKonsultasi == "Diajukan" || k.StatusKonsultasi == "Disetujui")</div>
+            <small style="color: #60676c;">Diajukan / Disetujui</small>
+        </div>
+        <div class="card">
+            <div class="eyebrow">Selesai</div>
+            <div style="font-size: 2rem; font-weight: 700; color: #166534; margin: 0.2rem 0;">@konsultasiList.Count(k => k.StatusKonsultasi == "Selesai")</div>
+            <small style="color: #60676c;">Total riwayat selesai</small>
+        </div>
+        <div class="card">
+            <div class="eyebrow">Koneksi</div>
+            <div style="font-size: 1.35rem; font-weight: 700; color: @(Connectivity.IsConnected ? "#166534" : "#9b1c1c"); margin: 0.4rem 0 0.25rem;">
+                @(Connectivity.IsConnected ? "Online" : "Offline")
+            </div>
+            <small style="color: #60676c;">Sync: @(Session.LastSyncTime?.ToString("dd/MM HH:mm") ?? "Belum sync")</small>
+        </div>
+    </div>
+
+    
+    var sesiAktif = konsultasiList
+        .Where(k => k.StatusKonsultasi == "Disetujui" || k.StatusKonsultasi == "Diajukan")
+        .OrderByDescending(k => k.StatusKonsultasi == "Disetujui")
+        .ThenBy(k => k.Tanggal)
+        .FirstOrDefault();
+   
+
+    @if (sesiAktif != null)
+    {
+        <section class="card" style="margin-bottom: 1.5rem; border-left: 5px solid var(--primary); background: #ffffff;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <div class="eyebrow">Konsultasi Aktif Terdekat</div>
+                    <h2 style="margin: 0.2rem 0 0.35rem; font-size: 1.25rem;">@sesiAktif.Topik</h2>
+                    <p style="margin: 0; color: #555; font-size: 0.94rem;">
+                        @sesiAktif.Tanggal.ToString("dd MMM yyyy") • @sesiAktif.JamMulai - @sesiAktif.JamSelesai
+                        • @(sesiAktif.Metode == "TatapMuka" ? "Tatap Muka" : sesiAktif.Metode) (@sesiAktif.Lokasi)
+                    </p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.6rem;">
+                    <span class="badge @GetBadgeClass(sesiAktif.StatusKonsultasi)">@sesiAktif.StatusKonsultasi</span>
+                    @if (sesiAktif.StatusKonsultasi == "Disetujui" && sesiAktif.Metode == "TatapMuka" && sesiAktif.WaktuCheckIn == null)
+                    {
+                        <a class="btn btn-primary btn-sm" href="/mhs/check-in/@sesiAktif.KonsultasiId">Check-In GPS</a>
+                    }
+                    <a class="btn btn-secondary btn-sm" href="/mhs/konsultasi/@sesiAktif.KonsultasiId">Detail</a>
+                </div>
+            </div>
+        </section>
+    }
+
+    <div class="detail-grid">
+        <section class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.9rem;">
+                <div>
+                    <div class="eyebrow">Bisa Diajukan</div>
+                    <h3 style="margin: 0;">Jadwal Dosen Wali</h3>
+                </div>
+                <a href="/mhs/pilih-jadwal" style="font-size: 0.85rem; color: var(--primary); font-weight: 600; text-decoration: none;">Lihat semua →</a>
+            </div>
+
+            @{
+                var slotTersedia = jadwalList
+                    .Where(j => j.StatusJadwal == "Tersedia")
+                    .OrderBy(j => j.Tanggal).ThenBy(j => j.JamMulai)
+                    .Take(3)
+                    .ToList();
+            }
+
+            @if (slotTersedia.Count == 0)
+            {
+                <p style="color: #666; margin: 0;">Belum ada slot jadwal tersedia dari dosen wali Anda.</p>
+            }
+            else
+            {
+                <div style="display: flex; flex-direction: column; gap: 0.7rem;">
+                    @foreach (var j in slotTersedia)
+                    {
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.8rem; border: 1px solid #ece9e2; border-radius: 10px; background: #faf9f7;">
+                            <div>
+                                <div style="font-weight: 600; font-size: 0.94rem;">@j.Tanggal.ToString("dd MMM yyyy") • @j.JamMulai - @j.JamSelesai</div>
+                                <small style="color: #60676c;">@(j.Metode == "TatapMuka" ? "Tatap Muka" : j.Metode) • @j.Lokasi</small>
+                            </div>
+                            <a class="btn btn-primary btn-sm" href="/mhs/ajukan/@j.JadwalKonsultasiId">Ajukan</a>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.9rem;">
+                <div>
+                    <div class="eyebrow">Aktivitas Terbaru</div>
+                    <h3 style="margin: 0;">Riwayat Konsultasi</h3>
+                </div>
+                <a href="/mhs/konsultasi" style="font-size: 0.85rem; color: var(--primary); font-weight: 600; text-decoration: none;">Lihat semua →</a>
+            </div>
+
+            @{
+                var riwayat = konsultasiList
+                    .OrderByDescending(k => k.TanggalPengajuan)
+                    .Take(4)
+                    .ToList();
+            }
+
+            @if (riwayat.Count == 0)
+            {
+                <p style="color: #666; margin: 0;">Belum ada riwayat konsultasi.</p>
+            }
+            else
+            {
+                <div style="display: flex; flex-direction: column; gap: 0.7rem;">
+                    @foreach (var k in riwayat)
+                    {
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.8rem; border: 1px solid #ece9e2; border-radius: 10px; background: #faf9f7;">
+                            <div>
+                                <div style="font-weight: 600; font-size: 0.94rem;">@k.Topik</div>
+                                <small style="color: #60676c;">@k.Tanggal.ToString("dd MMM yyyy") • @k.JamMulai</small>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 0.45rem;">
+                                <span class="badge @GetBadgeClass(k.StatusKonsultasi)">@k.StatusKonsultasi</span>
+                                <a class="btn btn-secondary btn-sm" href="/mhs/konsultasi/@k.KonsultasiId">Detail</a>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private List<KonsultasiDto> konsultasiList = new();
+    private List<JadwalKonsultasiDto> jadwalList = new();
+    private string? namaDosenWali;
+    private int targetDosenId;
+    private bool loading = true;
+    private bool isFromCache;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Connectivity.IsConnected)
+        {
+            var kRes = await Api.GetKonsultasiByMahasiswaAsync(Session.ActiveMahasiswaId);
+            if (kRes.Success && kRes.Data != null)
+            {
+                konsultasiList = kRes.Data;
+                await Storage.SaveCachedKonsultasiAsync(Session.ActiveMahasiswaId, konsultasiList);
+            }
+
+            var mRes = await Api.GetMahasiswaAsync();
+            if (mRes.Success && mRes.Data != null)
+            {
+                var me = mRes.Data.FirstOrDefault(m => m.MahasiswaId == Session.ActiveMahasiswaId);
+                if (me != null)
+                {
+                    targetDosenId = me.DosenId;
+                    namaDosenWali = me.NamaDosenWali;
+                }
+            }
+
+            if (targetDosenId > 0)
+            {
+                var jRes = await Api.GetJadwalByDosenAsync(targetDosenId);
+                if (jRes.Success && jRes.Data != null)
+                {
+                    jadwalList = jRes.Data;
+                    await Storage.SaveCachedJadwalAsync(targetDosenId, jadwalList);
+                }
+            }
+
+            Session.UpdateLastSync();
+        }
+        else
+        {
+            isFromCache = true;
+            var cachedK = await Storage.GetCachedKonsultasiAsync(Session.ActiveMahasiswaId);
+            if (cachedK != null) konsultasiList = cachedK;
+        }
+
+        loading = false;
+    }
+
+    private static string GetBadgeClass(string status) => status switch
+    {
+        "Diajukan" => "badge-diajukan",
+        "Disetujui" => "badge-disetujui",
+        "Selesai" => "badge-selesai",
+        "Ditolak" => "badge-ditolak",
+        "Dibatalkan" => "badge-dibatalkan",
+        _ => string.Empty
+    };
+}

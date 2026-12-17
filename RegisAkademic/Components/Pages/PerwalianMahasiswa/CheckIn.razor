@@ -1,0 +1,77 @@
+﻿@page "/mhs/check-in/{KonsultasiId:int}"
+@using System.Text.Json
+@inject GeolocationService Geo
+@inject PerwalianApiService Api
+@inject LocalStorageService Storage
+@inject ConnectivityService Connectivity
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">Geolocation</div>
+        <h1>Check-In Konsultasi Tatap Muka</h1>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(msg))
+{
+    <div class="notice @(isErr ? "notice-error" : "notice-info")">@msg</div>
+}
+
+<section class="card">
+    <p>Koordinat diambil langsung saat Anda menekan tombol Check-In.</p>
+    @if (loc != null && loc.Success)
+    {
+        <p><strong>Latitude:</strong> @loc.Latitude | <strong>Longitude:</strong> @loc.Longitude | <strong>Akurasi:</strong> @loc.Accuracy m</p>
+    }
+    <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" disabled="@working" @onclick="DoCheckInAsync">
+            @(working ? "Memproses..." : "Ambil Lokasi & Check-In")
+        </button>
+        <a class="btn btn-secondary" href="/mhs/konsultasi/@KonsultasiId">Kembali</a>
+    </div>
+</section>
+
+@code {
+    [Parameter] public int KonsultasiId { get; set; }
+    private LocationResult? loc;
+    private bool working;
+    private string? msg;
+    private bool isErr;
+
+    private async Task DoCheckInAsync()
+    {
+        if (working) return;
+        working = true; msg = null; isErr = false;
+
+        loc = await Geo.GetCurrentLocationAsync();
+        if (!loc.Success) { isErr = true; msg = loc.ErrorMessage; working = false; return; }
+
+        var req = new CheckInRequest { WaktuCheckIn = DateTime.Now, Latitude = loc.Latitude, Longitude = loc.Longitude, AkurasiLokasi = loc.Accuracy };
+        if (Connectivity.IsConnected)
+        {
+            var res = await Api.CheckInAsync(KonsultasiId, req);
+            if (res.Success) { msg = "Check-in berhasil dikirim!"; working = false; return; }
+            await SimpanPendingAsync(req, res.ErrorMessage);
+        }
+        else
+        {
+            await SimpanPendingAsync(req, "Perangkat sedang offline.");
+        }
+        working = false;
+    }
+
+    private async Task SimpanPendingAsync(CheckInRequest req, string reason)
+    {
+        await Storage.AddSyncQueueItemAsync(new SyncQueueItem
+        {
+            EntityType = "CheckIn",
+            EntityId = KonsultasiId,
+            Operation = "POST",
+            PayloadJson = JsonSerializer.Serialize(req),
+            CreatedAt = DateTime.Now,
+            SyncStatus = "Pending",
+            LastError = reason
+        });
+        msg = $"Check-in disimpan ke antrean sinkronisasi lokal ({reason}).";
+    }
+}

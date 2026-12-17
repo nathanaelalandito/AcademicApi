@@ -1,0 +1,40 @@
+﻿@page "/dosen-wali/hasil/{Id:int}"
+@inject PerwalianApiService Api
+@inject NavigationManager Nav
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">Penyelesaian Sesi</div>
+        <h1>Catatan Hasil Konsultasi</h1>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(msg))
+{
+    <div class="notice notice-error">@msg</div>
+}
+
+<section class="card">
+    <div style="margin-bottom:12px;">
+        <label>Catatan Dosen</label>
+        <InputTextArea class="form-control" rows="4" @bind-Value="catatan" />
+    </div>
+    <button class="btn btn-primary" disabled="@submitting" @onclick="SelesaikanAsync">Simpan & Selesaikan</button>
+    <a class="btn btn-secondary" href="/dosen-wali/permohonan/@Id">Kembali</a>
+</section>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private string catatan = string.Empty;
+    private bool submitting;
+    private string? msg;
+
+    private async Task SelesaikanAsync()
+    {
+        submitting = true;
+        var res = await Api.SelesaikanAsync(Id, catatan);
+        if (res.Success) Nav.NavigateTo($"/dosen-wali/permohonan/{Id}");
+        else msg = res.ErrorMessage;
+        submitting = false;
+    }
+}

@@ -1,5 +1,4 @@
-﻿
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 
 namespace AcademicApi.Models;
 
@@ -7,17 +6,13 @@ public class Mahasiswa
 {
     public int MahasiswaId { get; set; }
 
-    [Required]
-    [StringLength(20)]
+    [Required, StringLength(20)]
     public string Nim { get; set; } = string.Empty;
 
-    [Required]
-    [StringLength(100)]
+    [Required, StringLength(100)]
     public string NamaMahasiswa { get; set; } = string.Empty;
 
-    [Required]
-    [EmailAddress]
-    [StringLength(100)]
+    [Required, EmailAddress, StringLength(100)]
     public string Email { get; set; } = string.Empty;
 
     [Range(2020, 2026)]
@@ -27,4 +22,5 @@ public class Mahasiswa
     public int DosenId { get; set; }
 
     public Dosen? DosenWali { get; set; }
+    public List<Konsultasi> KonsultasiList { get; set; } = new();
 }

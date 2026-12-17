@@ -1,27 +1,119 @@
 ﻿@inherits LayoutComponentBase
+@inject UserSessionService Session
+@inject NavigationManager Nav
+@implements IDisposable
 
-<div class="app-shell">
-    <NavMenu />
-
-    <main class="main-content">
-        <header class="topbar">
-            <div>
-                <span class="topbar-label">SISTEM INFORMASI AKADEMIK</span>
-                <div class="topbar-title">Panel Administrasi</div>
-            </div>
-
-            
-            <a href="/profil" class="user-chip">
-                <span class="user-avatar">A</span>
-                <span>
-                    <strong>Administrator</strong>
-                    <small>Lihat profil</small>
-                </span>
-            </a>
-        </header>
-
-        <section class="page-container">
-            @Body
-        </section>
+@if (!Session.IsLoggedIn && !IsAuthPage)
+{
+    <main style="background: var(--background); min-height: 100vh; display: flex; align-items: center; justify-content: center;">
+        <p style="color: #666;">Mengalihkan ke halaman login...</p>
     </main>
-</div>
+}
+else if (IsAuthPage)
+{
+    <main style="background: var(--background); min-height: 100vh;">
+        <ErrorBoundary>
+            <ChildContent>
+                @Body
+            </ChildContent>
+            <ErrorContent Context="ex">
+                <div style="margin: 2rem; padding: 1rem; background: #fde8e8; color: #9b1c1c; border-radius: 8px;">
+                    <strong>Error:</strong> @ex.Message
+                </div>
+            </ErrorContent>
+        </ErrorBoundary>
+    </main>
+}
+else
+{
+    <div class="app-shell">
+        <NavMenu />
+
+        <div class="main-area">
+            <header class="topbar" style="display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.75rem; border-bottom: 1px solid #e5e2dc; background: var(--background);">
+                <div>
+                    <div class="eyebrow" style="font-size: 0.72rem; letter-spacing: 0.08em; color: #5d93a6; font-weight: 600;">SISTEM PERWALIAN AKADEMIK</div>
+                    <div style="font-weight: 600; font-size: 1.05rem;">@Session.ActiveUserType</div>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                    <div style="width: 36px; height: 36px; border-radius: 50%; background: var(--secondary); color: var(--text); display: flex; align-items: center; justify-content: center; font-weight: 600;">
+                        @(string.IsNullOrWhiteSpace(Session.ActiveUserName) ? "U" : Session.ActiveUserName.Trim()[0].ToString().ToUpper())
+                    </div>
+                    <div style="line-height: 1.2;">
+                        <div style="font-weight: 600; font-size: 0.9rem;">@(string.IsNullOrWhiteSpace(Session.ActiveUserName) ? Session.Username : Session.ActiveUserName)</div>
+                        <button type="button" @onclick="Logout" style="background: none; border: none; padding: 0; color: #9b1c1c; font-size: 0.8rem; cursor: pointer;">
+                            Keluar
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content-area" style="padding: 1.5rem 1.75rem;">
+                <ErrorBoundary>
+                    <ChildContent>
+                        @Body
+                    </ChildContent>
+                    <ErrorContent Context="ex">
+                        <div style="padding: 1rem; background: #fde8e8; color: #9b1c1c; border-radius: 8px;">
+                            <strong>Error:</strong> @ex.Message
+                        </div>
+                    </ErrorContent>
+                </ErrorBoundary>
+            </main>
+        </div>
+    </div>
+}
+
+@code {
+    private bool IsAuthPage =>
+        Nav.Uri.Contains("/login", StringComparison.OrdinalIgnoreCase) ||
+        Nav.Uri.Contains("/register", StringComparison.OrdinalIgnoreCase);
+
+    protected override void OnInitialized()
+    {
+        Session.OnSessionChanged += HandleSessionChanged;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!Session.IsLoggedIn && !IsAuthPage)
+        {
+            Nav.NavigateTo("/login");
+        }
+    }
+
+    private void HandleSessionChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void Logout()
+    {
+        Session.Logout();
+        Nav.NavigateTo("/login");
+    }
+
+    public void Dispose()
+    {
+        Session.OnSessionChanged -= HandleSessionChanged;
+    }
+}
+
+<style>
+    .main-area {
+        width: 100%;
+        min-height: 100vh;
+    }
+
+    @@media (min-width: 769px) {
+        .sidebar {
+            width: 250px;
+        }
+
+        .main-area {
+            margin-left: 50px;
+            width: calc(100% - 250px);
+        }
+    }
+</style>

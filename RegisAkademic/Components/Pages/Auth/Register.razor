@@ -1,0 +1,147 @@
+﻿@page "/register"
+@inject PerwalianApiService Api
+@inject UserSessionService Session
+@inject NavigationManager Nav
+
+<div style="min-height: 85vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem;">
+    <div class="card" style="width: 100%; max-width: 460px; padding: 2rem;">
+        <p class="eyebrow" style="margin-bottom: 0.25rem;">PENDAFTARAN AKUN</p>
+        <h2 style="margin-top: 0; margin-bottom: 0.5rem;">Buat Akun Baru</h2>
+        <p style="color: #555; font-size: 0.92rem; margin-bottom: 1.5rem;">
+            Pilih peran Anda dan hubungkan dengan data akademik.
+        </p>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div style="margin-bottom: 1rem; padding: 0.75rem; border-radius: 8px; background: #fde8e8; color: #9b1c1c; font-size: 0.9rem;">
+                @errorMessage
+            </div>
+        }
+
+        <div style="display: flex; flex-direction: column; gap: 1rem;">
+            <div>
+                <label class="form-label" style="font-weight: 500;">Peran</label>
+                <select class="form-select" @bind="role">
+                    <option value="Mahasiswa">Mahasiswa</option>
+                    <option value="Dosen">Dosen Wali</option>
+                    <option value="Petugas">Petugas Akademik</option>
+                </select>
+            </div>
+
+            @if (role == "Mahasiswa")
+            {
+                <div>
+                    <label class="form-label" style="font-weight: 500;">Profil Mahasiswa</label>
+                    <select class="form-select" @bind="selectedMahasiswaId">
+                        <option value="">-- Pilih Mahasiswa --</option>
+                        @foreach (var m in mahasiswaList)
+                        {
+                            <option value="@m.MahasiswaId">@m.Nim - @m.NamaMahasiswa</option>
+                        }
+                    </select>
+                </div>
+            }
+            else if (role == "Dosen")
+            {
+                <div>
+                    <label class="form-label" style="font-weight: 500;">Profil Dosen</label>
+                    <select class="form-select" @bind="selectedDosenId">
+                        <option value="">-- Pilih Dosen --</option>
+                        @foreach (var d in dosenList)
+                        {
+                            <option value="@d.DosenId">@d.Nidn - @d.NamaDosen</option>
+                        }
+                    </select>
+                </div>
+            }
+
+            <div>
+                <label class="form-label" style="font-weight: 500;">Nama Lengkap</label>
+                <input class="form-control" @bind="namaLengkap" placeholder="Nama tampilan (opsional)" />
+            </div>
+
+            <div>
+                <label class="form-label" style="font-weight: 500;">Username</label>
+                <input class="form-control" @bind="username" placeholder="Contoh: mhs01" />
+            </div>
+
+            <div>
+                <label class="form-label" style="font-weight: 500;">Password</label>
+                <input type="password" class="form-control" @bind="password" placeholder="Masukkan password" />
+            </div>
+
+            <button class="btn btn-primary" style="width: 100%; padding: 0.7rem;" @onclick="HandleRegister" disabled="@isLoading">
+                @(isLoading ? "Mendaftarkan..." : "Daftar & Masuk")
+            </button>
+        </div>
+
+        <div style="margin-top: 1.5rem; text-align: center; font-size: 0.9rem;">
+            Sudah punya akun?
+            <a href="/login" style="color: var(--primary); font-weight: 600; text-decoration: none;">Masuk di sini</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string role = "Mahasiswa";
+    private string username = string.Empty;
+    private string password = string.Empty;
+    private string namaLengkap = string.Empty;
+    private int? selectedMahasiswaId;
+    private int? selectedDosenId;
+
+    private List<MahasiswaDto> mahasiswaList = new();
+    private List<DosenDto> dosenList = new();
+
+    private string? errorMessage;
+    private bool isLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var mhsRes = await Api.GetMahasiswaAsync();
+        if (mhsRes.Success && mhsRes.Data != null)
+            mahasiswaList = mhsRes.Data;
+
+        var dosenRes = await Api.GetDosenAsync();
+        if (dosenRes.Success && dosenRes.Data != null)
+            dosenList = dosenRes.Data;
+    }
+
+    private async Task HandleRegister()
+    {
+        errorMessage = null;
+        isLoading = true;
+
+        var nama = namaLengkap;
+        if (string.IsNullOrWhiteSpace(nama))
+        {
+            if (role == "Mahasiswa" && selectedMahasiswaId != null)
+                nama = mahasiswaList.FirstOrDefault(x => x.MahasiswaId == selectedMahasiswaId)?.NamaMahasiswa ?? username;
+            else if (role == "Dosen" && selectedDosenId != null)
+                nama = dosenList.FirstOrDefault(x => x.DosenId == selectedDosenId)?.NamaDosen ?? username;
+        }
+
+        var (data, err) = await Api.RegisterAsync(new RegisterRequest
+        {
+            Username = username,
+            Password = password,
+            NamaLengkap = nama,
+            Role = role,
+            MahasiswaId = selectedMahasiswaId,
+            DosenId = selectedDosenId
+        });
+
+        isLoading = false;
+
+        if (data == null)
+        {
+            errorMessage = string.IsNullOrWhiteSpace(err) ? "Registrasi gagal." : err.Trim('"');
+            return;
+        }
+
+        Session.SetLoginSession(data.Role, data.Username, data.NamaLengkap, data.MahasiswaId, data.DosenId);
+        if (data.Role == "Mahasiswa") Nav.NavigateTo("/mhs/dashboard");
+        else if (data.Role == "Dosen") Nav.NavigateTo("/dosen-wali/dashboard");
+        else Nav.NavigateTo("/");
+    }
+}

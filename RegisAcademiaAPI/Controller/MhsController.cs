@@ -17,7 +17,6 @@ public class MahasiswaController : ControllerBase
         _context = context;
     }
 
-    // GET: api/Mahasiswa
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -40,7 +39,6 @@ public class MahasiswaController : ControllerBase
         return Ok(data);
     }
 
-    // GET: api/Mahasiswa/1
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -67,7 +65,6 @@ public class MahasiswaController : ControllerBase
         return Ok(m);
     }
 
-    // POST: api/Mahasiswa
     [HttpPost]
     public async Task<IActionResult> Create(Mahasiswa input)
     {
@@ -95,7 +92,6 @@ public class MahasiswaController : ControllerBase
             });
     }
 
-    // PUT: api/Mahasiswa/1
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, Mahasiswa input)
     {
@@ -124,7 +120,6 @@ public class MahasiswaController : ControllerBase
         return Ok(new { message = "Data mahasiswa berhasil diperbarui." });
     }
 
-    // DELETE: api/Mahasiswa/1
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {

@@ -17,7 +17,6 @@ public class DosenController : ControllerBase
         _context = context;
     }
 
-    // GET: api/dosen
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Dosen>>> GetAll()
     {
@@ -36,7 +35,6 @@ public class DosenController : ControllerBase
         return Ok(data);
     }
 
-    // GET: api/dosen/1
     [HttpGet("{id:int}")]
     public async Task<ActionResult<Dosen>> GetById(int id)
     {
@@ -57,7 +55,6 @@ public class DosenController : ControllerBase
         });
     }
 
-    // POST: api/dosen
     [HttpPost]
     public async Task<IActionResult> Create(Dosen dosen)
     {
@@ -84,7 +81,6 @@ public class DosenController : ControllerBase
             });
     }
 
-    // PUT: api/dosen/1
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, Dosen input)
     {
@@ -109,7 +105,6 @@ public class DosenController : ControllerBase
         return Ok(new { message = "Data dosen berhasil diperbarui." });
     }
 
-    // DELETE: api/dosen/1
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {

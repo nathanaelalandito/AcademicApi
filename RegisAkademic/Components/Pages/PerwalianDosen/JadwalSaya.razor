@@ -1,0 +1,319 @@
+﻿@page "/dosen-wali/jadwal"
+@inject PerwalianApiService Api
+@inject UserSessionService Session
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">Kelola Slot</div>
+        <h1>Jadwal Konsultasi Saya</h1>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(msg))
+{
+    <div class="notice @(isErr ? "notice-error" : "notice-info")" style="margin-bottom: 1rem;">@msg</div>
+}
+
+<section class="card" style="margin-bottom: 1.25rem;">
+    <h3 style="margin-top: 0;">@(editingId == 0 ? "Tambah Jadwal" : "Edit Jadwal")</h3>
+    <EditForm Model="form" OnValidSubmit="SaveAsync">
+        <DataAnnotationsValidator />
+        <div class="detail-grid">
+            <div>
+                <label class="form-label">Tanggal</label>
+                <InputDate class="form-control" @bind-Value="form.Tanggal" />
+            </div>
+            <div>
+                <label class="form-label">Jam Mulai</label>
+                <input type="time" class="form-control" value="@form.JamMulai.ToString("HH:mm")"
+                       @onchange='e => { if (TimeOnly.TryParse(e.Value?.ToString(), out var t)) form.JamMulai = t; }' />
+            </div>
+            <div>
+                <label class="form-label">Jam Selesai</label>
+                <input type="time" class="form-control" value="@form.JamSelesai.ToString("HH:mm")"
+                       @onchange='e => { if (TimeOnly.TryParse(e.Value?.ToString(), out var t)) form.JamSelesai = t; }' />
+            </div>
+
+            @if (editingId == 0)
+            {
+                <div>
+                    <label class="form-label">Jumlah Pertemuan (Slot)</label>
+                    <input type="number" min="1" max="20" class="form-control"
+                           @bind="jumlahPertemuan" @bind:event="oninput" />
+                </div>
+            }
+
+            <div>
+                <label class="form-label">Metode</label>
+                <InputSelect class="form-select" @bind-Value="form.Metode">
+                    <option value="TatapMuka">Tatap Muka</option>
+                    <option value="Online">Online</option>
+                </InputSelect>
+            </div>
+            <div>
+                <label class="form-label">Lokasi / Tautan</label>
+                <InputText class="form-control" @bind-Value="form.Lokasi" placeholder="Ruang H22 / Link Google Meet" />
+            </div>
+            <div>
+                <label class="form-label">Keterangan</label>
+                <InputText class="form-control" @bind-Value="form.Keterangan" placeholder="Opsional" />
+            </div>
+        </div>
+
+        @if (editingId == 0)
+        {
+            <div style="margin-top: 1rem; padding: 0.85rem 1rem; border-radius: 10px; background: #f8f7f5; border: 1px solid #e5e2dc;">
+                @if (!string.IsNullOrEmpty(PreviewError))
+                {
+                    <span style="color: #9b1c1c; font-size: 0.88rem;">@PreviewError</span>
+                }
+                else
+                {
+                    <div style="font-size: 0.84rem; font-weight: 600; color: #555; margin-bottom: 0.45rem;">
+                        Preview Pembagian Waktu (@PreviewSlots.Count slot × @DurasiPerSlotMenit menit):
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.45rem;">
+                        @for (int idx = 0; idx < PreviewSlots.Count; idx++)
+                        {
+                            var s = PreviewSlots[idx];
+                            <span class="badge" style="background: var(--accent); color: var(--text); padding: 0.3rem 0.65rem;">
+                                #@(idx + 1): @s.Mulai.ToString("HH:mm") - @s.Selesai.ToString("HH:mm")
+                            </span>
+                        }
+                    </div>
+                }
+            </div>
+        }
+
+        <div style="margin-top: 1rem; display: flex; gap: 0.5rem;">
+            <button type="submit" class="btn btn-primary" disabled="@(submitting || (editingId == 0 && !string.IsNullOrEmpty(PreviewError)))">
+                @(submitting ? "Menyimpan..." : (editingId == 0 ? $"Simpan {PreviewSlots.Count} Slot" : "Simpan Perubahan"))
+            </button>
+            @if (editingId != 0)
+            {
+                <button type="button" class="btn btn-secondary" @onclick="Reset">Batal</button>
+            }
+        </div>
+    </EditForm>
+</section>
+<section class="card">
+    <div class="filter-bar">
+        <div class="filter-group">
+            <label>Filter Status</label>
+            <select class="form-select" @bind="filterStatus">
+                <option value="Semua">Semua Status</option>
+                <option value="Tersedia">Tersedia</option>
+                <option value="Dipesan">Dipesan / Penuh</option>
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Filter Metode</label>
+            <select class="form-select" @bind="filterMetode">
+                <option value="Semua">Semua Metode</option>
+                <option value="TatapMuka">Tatap Muka</option>
+                <option value="Online">Online</option>
+            </select>
+        </div>
+        <div>
+            <button class="btn btn-secondary btn-sm" @onclick="LoadAsync">↻ Muat Ulang</button>
+        </div>
+    </div>
+
+
+    @if (FilteredItems.Count == 0)
+    {
+        <div class="empty-state">
+            <strong>Belum ada jadwal</strong>
+            <p>Belum ada slot jadwal yang sesuai filter.</p>
+        </div>
+    }
+    else
+    {
+        <div class="dashboard-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Tanggal</th>
+                        <th>Jam</th>
+                        <th>Metode</th>
+                        <th>Lokasi</th>
+                        <th>Status</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var j in FilteredItems)
+                    {
+                        var isTersedia = string.Equals(j.StatusJadwal, "Tersedia", StringComparison.OrdinalIgnoreCase);
+                        <tr>
+                            <td>@j.Tanggal.ToString("dd/MM/yyyy")</td>
+                            <td>@j.JamMulai - @j.JamSelesai</td>
+                            <td>@FormatMetode(j.Metode)</td>
+                            <td>@j.Lokasi</td>
+                            <td>
+                                <span class="badge @(isTersedia ? "badge-tersedia" : "badge-penuh")">
+                                    @j.StatusJadwal
+                                </span>
+                            </td>
+                            <td>
+                                @if (isTersedia)
+                                {
+                                    <div style="display: flex; gap: 0.4rem;">
+                                        <button class="btn btn-secondary btn-sm" @onclick="() => Edit(j)">Edit</button>
+                                        @if (confirmDel == j.JadwalKonsultasiId)
+                                        {
+                                            <button class="btn btn-primary btn-sm" @onclick="() => DeleteAsync(j.JadwalKonsultasiId)">Ya, Hapus</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-secondary btn-sm" @onclick="() => confirmDel = j.JadwalKonsultasiId">Hapus</button>
+                                        }
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private List<JadwalKonsultasiDto> items = new();
+    private CreateJadwalRequest form = new();
+    private int editingId, confirmDel;
+    private int jumlahPertemuan = 1;
+    private bool submitting, isErr;
+    private string? msg;
+
+    private string filterStatus = "Semua";
+    private string filterMetode = "Semua";
+
+    private List<JadwalKonsultasiDto> FilteredItems => items
+        .Where(j => filterStatus == "Semua" ||
+            (filterStatus == "Tersedia" && string.Equals(j.StatusJadwal, "Tersedia", StringComparison.OrdinalIgnoreCase)) ||
+            (filterStatus == "Dipesan" && !string.Equals(j.StatusJadwal, "Tersedia", StringComparison.OrdinalIgnoreCase)))
+        .Where(j => filterMetode == "Semua" || string.Equals(j.Metode, filterMetode, StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(j => j.Tanggal)
+        .ThenBy(j => j.JamMulai)
+        .ToList();
+
+    private int TotalMenit => (int)(form.JamSelesai.ToTimeSpan() - form.JamMulai.ToTimeSpan()).TotalMinutes;
+    private int DurasiPerSlotMenit => jumlahPertemuan > 0 && TotalMenit > 0 ? TotalMenit / jumlahPertemuan : 0;
+
+    private string? PreviewError
+    {
+        get
+        {
+            if (jumlahPertemuan < 1 || jumlahPertemuan > 20) return "Jumlah pertemuan harus antara 1 sampai 20.";
+            if (TotalMenit <= 0) return "Jam selesai harus lebih besar dari jam mulai.";
+            if (DurasiPerSlotMenit < 5) return "Durasi per pertemuan minimal 5 menit (kurangi jumlah pertemuan atau perpanjang jam).";
+            return null;
+        }
+    }
+
+    private List<(TimeOnly Mulai, TimeOnly Selesai)> PreviewSlots
+    {
+        get
+        {
+            var list = new List<(TimeOnly, TimeOnly)>();
+            if (!string.IsNullOrEmpty(PreviewError)) return list;
+
+            for (int i = 0; i < jumlahPertemuan; i++)
+            {
+                var mulai = form.JamMulai.AddMinutes(i * DurasiPerSlotMenit);
+                var selesai = mulai.AddMinutes(DurasiPerSlotMenit);
+                list.Add((mulai, selesai));
+            }
+            return list;
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var res = await Api.GetJadwalByDosenAsync(Session.ActiveDosenId);
+        if (res.Success) items = res.Data ?? new();
+    }
+
+    private void Edit(JadwalKonsultasiDto j)
+    {
+        editingId = j.JadwalKonsultasiId;
+        form = new CreateJadwalRequest
+        {
+            DosenId = j.DosenId,
+            Tanggal = j.Tanggal,
+            JamMulai = j.JamMulai,
+            JamSelesai = j.JamSelesai,
+            Metode = j.Metode,
+            Lokasi = j.Lokasi,
+            Keterangan = j.Keterangan
+        };
+    }
+
+    private void Reset()
+    {
+        editingId = 0;
+        jumlahPertemuan = 1;
+        form = new() { DosenId = Session.ActiveDosenId };
+    }
+
+    private async Task SaveAsync()
+    {
+        submitting = true;
+        form.DosenId = Session.ActiveDosenId;
+
+        if (editingId != 0)
+        {
+            var res = await Api.UpdateJadwalAsync(editingId, form);
+            isErr = !res.Success;
+            msg = res.Success ? "Jadwal diperbarui." : res.ErrorMessage;
+            if (res.Success) { Reset(); await LoadAsync(); }
+        }
+        else
+        {
+            var slots = PreviewSlots;
+            int berhasil = 0;
+            string lastErr = string.Empty;
+
+            foreach (var slot in slots)
+            {
+                var req = new CreateJadwalRequest
+                {
+                    DosenId = Session.ActiveDosenId,
+                    Tanggal = form.Tanggal,
+                    JamMulai = slot.Mulai,
+                    JamSelesai = slot.Selesai,
+                    Metode = form.Metode,
+                    Lokasi = form.Lokasi,
+                    Keterangan = form.Keterangan
+                };
+                var res = await Api.CreateJadwalAsync(req);
+                if (res.Success) berhasil++;
+                else lastErr = res.ErrorMessage;
+            }
+
+            isErr = berhasil == 0;
+            msg = berhasil == slots.Count
+                ? $"Berhasil membuat {berhasil} slot jadwal."
+                : $"{berhasil} dari {slots.Count} slot tersimpan. {lastErr}";
+
+            if (berhasil > 0) { Reset(); await LoadAsync(); }
+        }
+
+        submitting = false;
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        var res = await Api.DeleteJadwalAsync(id);
+        isErr = !res.Success;
+        msg = res.Success ? "Jadwal dihapus." : res.ErrorMessage;
+        confirmDel = 0;
+        if (res.Success) await LoadAsync();
+    }
+
+    private static string FormatMetode(string m) => m == "TatapMuka" ? "Tatap Muka" : m;
+}

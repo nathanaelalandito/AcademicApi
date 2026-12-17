@@ -1,0 +1,146 @@
+﻿@page "/mhs/konsultasi"
+@inject PerwalianApiService Api
+@inject UserSessionService Session
+@inject LocalStorageService Storage
+@inject ConnectivityService Connectivity
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">Riwayat</div>
+        <h1>Riwayat Konsultasi</h1>
+    </div>
+</div>
+
+@if (isFromCache)
+{
+    <div class="notice notice-info">Mode Offline: menampilkan cache riwayat terakhir.</div>
+}
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="notice notice-error">@error <button class="btn btn-secondary btn-sm" @onclick="LoadAsync">Coba Lagi</button></div>
+}
+
+<section class="card">
+    <div class="card filter-bar" style="margin-bottom: 1.25rem;">
+        <div class="filter-group" style="flex: 2;">
+            <label>Cari Topik</label>
+            <input class="form-control" placeholder="Cari topik konsultasi..."
+                   @bind="searchText" @bind:event="oninput" />
+        </div>
+        <div class="filter-group">
+            <label>Status</label>
+            <select class="form-select" @bind="filterStatus">
+                <option value="Semua">Semua Status</option>
+                <option value="Diajukan">Diajukan</option>
+                <option value="Disetujui">Disetujui</option>
+                <option value="Selesai">Selesai</option>
+                <option value="Ditolak">Ditolak</option>
+                <option value="Dibatalkan">Dibatalkan</option>
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Metode</label>
+            <select class="form-select" @bind="filterMetode">
+                <option value="Semua">Semua Metode</option>
+                <option value="TatapMuka">Tatap Muka</option>
+                <option value="Online">Online</option>
+            </select>
+        </div>
+        <div style="display: flex; align-items: flex-end;">
+            <button class="btn btn-secondary btn-sm" @onclick="LoadAsync">↻ Muat Ulang</button>
+        </div>
+    </div>
+
+    @if (loading)
+    {
+        <div class="loading-state">Memuat riwayat konsultasi...</div>
+    }
+    else if (FilteredItems.Count == 0)
+    {
+        <div class="empty-state">
+            <strong>Belum ada riwayat</strong>
+            <p>Tidak ada riwayat konsultasi yang sesuai dengan filter saat ini.</p>
+        </div>
+    }
+    else
+    {
+        <div class="dashboard-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Topik</th>
+                        <th>Jadwal</th>
+                        <th>Metode</th>
+                        <th>Status</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var k in FilteredItems)
+                    {
+                        <tr>
+                            <td><strong>@k.Topik</strong></td>
+                            <td>@k.Tanggal.ToString("dd MMM yyyy") • @k.JamMulai</td>
+                            <td>@k.Metode</td>
+                            <td><span class="badge @GetBadgeClass(k.StatusKonsultasi)">@k.StatusKonsultasi</span></td>
+                            <td><a class="btn btn-secondary btn-sm" href="/mhs/konsultasi/@k.KonsultasiId">Detail</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private List<KonsultasiDto> items = new();
+    private bool loading = true;
+    private bool isFromCache;
+    private string? error;
+
+    private string searchText = string.Empty;
+    private string filterStatus = "Semua";
+    private string filterMetode = "Semua";
+
+    private List<KonsultasiDto> FilteredItems => items
+        .Where(k => filterStatus == "Semua" || string.Equals(k.StatusKonsultasi, filterStatus, StringComparison.OrdinalIgnoreCase))
+        .Where(k => filterMetode == "Semua" || string.Equals(k.Metode, filterMetode, StringComparison.OrdinalIgnoreCase))
+        .Where(k => string.IsNullOrWhiteSpace(searchText) ||
+            (k.Topik?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false))
+        .OrderByDescending(k => k.Tanggal)
+        .ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true; error = null; isFromCache = false;
+        if (Connectivity.IsConnected)
+        {
+            var res = await Api.GetKonsultasiByMahasiswaAsync(Session.ActiveMahasiswaId);
+            if (res.Success && res.Data != null)
+            {
+                items = res.Data;
+                await Storage.SaveCachedKonsultasiAsync(Session.ActiveMahasiswaId, items);
+                Session.UpdateLastSync();
+                loading = false;
+                return;
+            }
+            error = res.ErrorMessage;
+        }
+        var cached = await Storage.GetCachedKonsultasiAsync(Session.ActiveMahasiswaId);
+        if (cached != null) { items = cached; isFromCache = true; }
+        else if (string.IsNullOrEmpty(error)) error = "Data offline belum tersedia.";
+        loading = false;
+    }
+
+    private static string GetBadgeClass(string status) => status switch
+    {
+        "Diajukan" => "badge-diajukan",
+        "Disetujui" => "badge-disetujui",
+        "Selesai" => "badge-selesai",
+        "Ditolak" => "badge-ditolak",
+        "Dibatalkan" => "badge-dibatalkan",
+        _ => string.Empty
+    };
+}

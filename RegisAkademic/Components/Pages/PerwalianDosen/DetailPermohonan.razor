@@ -1,0 +1,70 @@
+﻿@page "/dosen-wali/permohonan/{Id:int}"
+@inject PerwalianApiService Api
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">Persetujuan</div>
+        <h1>Detail Permohonan</h1>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(msg))
+{
+    <div class="notice @(isErr ? "notice-error" : "notice-info")">@msg</div>
+}
+
+@if (item != null)
+{
+    <section class="card">
+        <h3>@item.Topik <span class="badge">@item.StatusKonsultasi</span></h3>
+        <p><strong>Mahasiswa:</strong> @item.NamaMahasiswa (@item.NimMahasiswa)</p>
+        <p><strong>Jadwal:</strong> @item.Tanggal.ToString("dd MMM yyyy") (@item.JamMulai - @item.JamSelesai) • @item.Metode</p>
+        <p><strong>Deskripsi:</strong> @item.Deskripsi</p>
+
+        @if (item.StatusKonsultasi == "Diajukan")
+        {
+            <div style="margin:12px 0;">
+                <label>Alasan Penolakan (wajib jika menolak)</label>
+                <InputTextArea class="form-control" rows="2" @bind-Value="alasan" />
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button class="btn btn-primary" disabled="@submitting" @onclick="SetujuiAsync">Setujui</button>
+                <button class="btn btn-secondary" disabled="@submitting" @onclick="TolakAsync">Tolak</button>
+            </div>
+        }
+        else if (item.StatusKonsultasi == "Disetujui")
+        {
+            <a class="btn btn-primary" href="/dosen-wali/hasil/@item.KonsultasiId">Isi Hasil & Selesaikan</a>
+        }
+        <a class="btn btn-secondary" style="margin-top:8px;" href="/dosen-wali/permohonan">Kembali</a>
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private KonsultasiDto? item;
+    private string alasan = string.Empty;
+    private bool submitting, isErr;
+    private string? msg;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync() => item = (await Api.GetKonsultasiByIdAsync(Id)).Data;
+
+    private async Task SetujuiAsync()
+    {
+        submitting = true;
+        var res = await Api.SetujuiAsync(Id);
+        isErr = !res.Success; msg = res.Success ? "Permohonan disetujui." : res.ErrorMessage;
+        if (res.Success) await LoadAsync();
+        submitting = false;
+    }
+
+    private async Task TolakAsync()
+    {
+        submitting = true;
+        var res = await Api.TolakAsync(Id, alasan);
+        isErr = !res.Success; msg = res.Success ? "Permohonan ditolak." : res.ErrorMessage;
+        if (res.Success) await LoadAsync();
+        submitting = false;
+    }
+}
